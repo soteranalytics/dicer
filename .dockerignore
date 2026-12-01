@@ -1,0 +1,9 @@
+/bazel-*
+/.git
+/.jj
+/.idea
+# Bazel doesn't read these, so changing them shouldn't rebuild the Assigner.
+/.github
+/docker
+/docs
+/*.md
