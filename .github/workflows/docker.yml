@@ -1,0 +1,57 @@
+name: Docker
+permissions:
+  contents: read
+on:
+  pull_request:
+  push:
+    branches: [master]
+concurrency:
+  group: "${{ github.workflow }}-${{ github.ref }}"
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  dicer-assigner:
+    name: dicer-assigner image
+    runs-on: blacksmith-8vcpu-ubuntu-2404
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Docker builder
+        uses: useblacksmith/setup-docker-builder@9657a6e02ca6445e6d6ce5ffaf370f4828dea50d # v2.4.0
+        with:
+          cache-key: dicer/dicer-assigner
+      - name: Log in to GitHub Container Registry
+        if: github.event_name == 'push'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Image metadata
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        env:
+          DOCKER_METADATA_ANNOTATIONS_LEVELS: manifest,index
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/dicer-assigner
+          flavor: latest=false
+          # The platform follows a branch by `<branch>-<full sha>` tags.
+          tags: |
+            type=ref,event=branch
+            type=sha,format=long,prefix={{branch}}-,enable={{is_default_branch}}
+      - name: Build and push
+        uses: docker/bake-action@59cb1203cd42bcefd40a1b6d73b589e48c86040e # v7.5.0
+        with:
+          source: .
+          files: |
+            ./docker/docker-bake.hcl
+            ${{ steps.meta.outputs.bake-file }}
+            ${{ steps.meta.outputs.bake-file-annotations }}
+          targets: dicer-assigner
+          set: "*.platform=linux/amd64,linux/arm64"
+          push: ${{ github.event_name == 'push' }}
